@@ -1,6 +1,5 @@
 import streamlit as st
 import pandas as pd
-import numpy as np
 from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.compose import ColumnTransformer
@@ -8,11 +7,10 @@ from sklearn.pipeline import Pipeline
 from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 
-st.set_page_config(page_title="Loan Approval Prediction", layout="wide")
+st.set_page_config(page_title="Automated Loan Approval System", layout="wide")
 
-st.title("🏦 Loan Approval Prediction App")
+st.title("🏦 Automated Loan Approval Prediction System")
 
-# Upload Dataset
 uploaded_file = st.file_uploader("Upload Loan Dataset (CSV or Excel)", type=["csv", "xlsx"])
 
 if uploaded_file is not None:
@@ -26,78 +24,58 @@ if uploaded_file is not None:
     st.subheader("📊 Dataset Preview")
     st.dataframe(df.head())
 
-    # Filter Section
-    st.subheader("🔎 Filter Loan Status")
-    filter_option = st.selectbox("Select Loan Status", ["All", "Approved", "Not Approved"])
+    # Check if target column exists
+    if "Loan_Status" in df.columns:
 
-    if filter_option != "All":
-        filtered_df = df[df["Loan_Status"] == filter_option]
-    else:
-        filtered_df = df
+        st.success("Target column detected. Training model automatically...")
 
-    st.dataframe(filtered_df)
+        X = df.drop("Loan_Status", axis=1)
+        y = df["Loan_Status"]
 
-    # Separate Features and Target
-    X = df.drop("Loan_Status", axis=1)
-    y = df["Loan_Status"]
+        categorical_cols = X.select_dtypes(include=["object"]).columns.tolist()
+        numerical_cols = X.select_dtypes(include=["int64", "float64"]).columns.tolist()
 
-    # Identify categorical and numerical columns
-    categorical_cols = X.select_dtypes(include=["object"]).columns.tolist()
-    numerical_cols = X.select_dtypes(include=["int64", "float64"]).columns.tolist()
-
-    # Preprocessing
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_cols),
-            ("num", "passthrough", numerical_cols),
-        ]
-    )
-
-    # Pipeline
-    model = Pipeline(steps=[
-        ("preprocessor", preprocessor),
-        ("classifier", LogisticRegression(max_iter=1000))
-    ])
-
-    # Train Test Split
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=0.2, random_state=42
-    )
-
-    model.fit(X_train, y_train)
-
-    y_pred = model.predict(X_test)
-    accuracy = accuracy_score(y_test, y_pred)
-
-    st.subheader("🤖 Model Accuracy")
-    st.write(f"Accuracy: {accuracy:.2f}")
-
-    # ---------------------------
-    # New Data Prediction Section
-    # ---------------------------
-    st.subheader("📝 Enter New Loan Application Details")
-
-    input_data = {}
-
-    # Categorical Inputs (Dropdowns)
-    for col in categorical_cols:
-        input_data[col] = st.selectbox(f"{col}", sorted(df[col].unique()))
-
-    # Numerical Inputs
-    for col in numerical_cols:
-        input_data[col] = st.number_input(
-            f"{col}",
-            value=float(df[col].mean())
+        preprocessor = ColumnTransformer(
+            transformers=[
+                ("cat", OneHotEncoder(handle_unknown="ignore"), categorical_cols),
+                ("num", "passthrough", numerical_cols),
+            ]
         )
 
-    if st.button("Predict Loan Status"):
-        input_df = pd.DataFrame([input_data])
-        prediction = model.predict(input_df)
+        model = Pipeline(steps=[
+            ("preprocessor", preprocessor),
+            ("classifier", LogisticRegression(max_iter=1000))
+        ])
 
-        if prediction[0] == "Approved":
-            st.success("✅ Loan Approved")
-        else:
-            st.error("❌ Loan Not Approved")
+        X_train, X_test, y_train, y_test = train_test_split(
+            X, y, test_size=0.2, random_state=42
+        )
+
+        model.fit(X_train, y_train)
+
+        y_pred_test = model.predict(X_test)
+        accuracy = accuracy_score(y_test, y_pred_test)
+
+        st.subheader("🤖 Model Accuracy")
+        st.write(f"Accuracy: {accuracy:.2f}")
+
+        # Predict for entire dataset
+        df["Predicted_Loan_Status"] = model.predict(X)
+
+        st.subheader("📋 Dataset with Predictions")
+        st.dataframe(df)
+
+        # Download option
+        csv = df.to_csv(index=False).encode("utf-8")
+        st.download_button(
+            "📥 Download Predictions",
+            csv,
+            "loan_predictions.csv",
+            "text/csv"
+        )
+
+    else:
+        st.error("Dataset must contain 'Loan_Status' column for training.")
 
 else:
-    st.info("Please upload a dataset to start.")
+    st.info("Please upload your dataset to begin.")
