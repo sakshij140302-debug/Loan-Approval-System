@@ -1,80 +1,100 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
-from sklearn.model_selection import train_test_split
-from sklearn.preprocessing import LabelEncoder
-from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import accuracy_score
 
-st.set_page_config(page_title="Loan Approval Prediction App", layout="wide")
+st.set_page_config(page_title="Loan Approval Predictor", layout="centered")
 
-st.title("🏦 Loan Approval Prediction App")
+st.title("🏦 Loan Approval Prediction System")
 
-# File uploader
-uploaded_file = st.file_uploader("Upload Loan Dataset (CSV or Excel)", type=["csv", "xlsx"])
+st.subheader("Enter Applicant Details")
 
-if uploaded_file is not None:
-    if uploaded_file.name.endswith(".csv"):
-        df = pd.read_csv(uploaded_file)
+# -------------------------------
+# CATEGORICAL INPUTS (Dropdowns)
+# -------------------------------
+
+income = st.selectbox("Income Level", ["Low", "Medium", "High", "Very High"])
+co_income = st.selectbox("Coapplicant Income Level", ["None", "Low", "Medium", "High"])
+loan_amount = st.selectbox("Loan Amount Category", ["Small", "Medium", "Large", "Very Large"])
+loan_term = st.selectbox("Loan Term", ["Short Term", "Medium Term", "Long Term"])
+cibil = st.selectbox("CIBIL Score Range", 
+                     ["Poor (300-579)", "Fair (580-669)", "Good (670-739)", 
+                      "Very Good (740-799)", "Excellent (800-900)"])
+existing_loans = st.selectbox("Existing Loans", ["None", "One", "Two", "More than Two"])
+employment = st.selectbox("Employment Type", ["Salaried", "Self-Employed", "Business", "Student"])
+experience = st.selectbox("Work Experience", ["Fresher", "1-3 Years", "3-7 Years", "7+ Years"])
+property_area = st.selectbox("Property Area", ["Urban", "Semiurban", "Rural"])
+marital = st.selectbox("Marital Status", ["Single", "Married"])
+education = st.selectbox("Education Level", ["Undergraduate", "Graduate", "Postgraduate"])
+
+# ------------------------------------
+# SCORING LOGIC (BANK STYLE APPROACH)
+# ------------------------------------
+
+def calculate_score():
+    score = 0
+
+    # Income Score
+    income_score = {
+        "Low": 10,
+        "Medium": 20,
+        "High": 30,
+        "Very High": 40
+    }
+    score += income_score[income]
+
+    # CIBIL Score
+    cibil_score = {
+        "Poor (300-579)": 0,
+        "Fair (580-669)": 20,
+        "Good (670-739)": 40,
+        "Very Good (740-799)": 60,
+        "Excellent (800-900)": 80
+    }
+    score += cibil_score[cibil]
+
+    # Loan Risk
+    loan_risk = {
+        "Small": 30,
+        "Medium": 20,
+        "Large": 10,
+        "Very Large": 0
+    }
+    score += loan_risk[loan_amount]
+
+    # Existing Loans Penalty
+    loan_penalty = {
+        "None": 20,
+        "One": 10,
+        "Two": 5,
+        "More than Two": 0
+    }
+    score += loan_penalty[existing_loans]
+
+    # Employment Stability
+    emp_score = {
+        "Salaried": 20,
+        "Business": 15,
+        "Self-Employed": 10,
+        "Student": 5
+    }
+    score += emp_score[employment]
+
+    return score
+
+
+# --------------------------
+# PREDICTION BUTTON
+# --------------------------
+
+if st.button("Predict Loan Status"):
+
+    final_score = calculate_score()
+
+    st.write(f"### 🧮 Total Risk Score: {final_score}")
+
+    if final_score >= 120:
+        st.success("✅ Loan Approved")
+    elif final_score >= 90:
+        st.warning("⚠️ Loan Approved with Conditions")
     else:
-        df = pd.read_excel(uploaded_file)
-
-    st.subheader("📊 Dataset Preview")
-    st.dataframe(df.head())
-
-    # Filter option
-    st.subheader("🔎 Filter Loans")
-    filter_option = st.selectbox("Select Loan Status", ["All", "Approved", "Not Approved"])
-
-    if filter_option == "Approved":
-        filtered_df = df[df["Loan_Status"] == "Approved"]
-    elif filter_option == "Not Approved":
-        filtered_df = df[df["Loan_Status"] == "Not Approved"]
-    else:
-        filtered_df = df
-
-    st.dataframe(filtered_df)
-
-    # Encoding categorical columns
-    le = LabelEncoder()
-    df_model = df.copy()
-
-    for col in df_model.select_dtypes(include='object').columns:
-        df_model[col] = le.fit_transform(df_model[col])
-
-    X = df_model.drop("Loan_Status", axis=1)
-    y = df_model["Loan_Status"]
-
-    # Train test split
-    X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
-
-    # Model
-    model = LogisticRegression(max_iter=1000)
-    model.fit(X_train, y_train)
-
-    y_pred = model.predict(X_test)
-    accuracy = accuracy_score(y_test, y_pred)
-
-    st.subheader("🤖 Model Accuracy")
-    st.write(f"Accuracy: {accuracy:.2f}")
-
-    # Prediction Section
-    st.subheader("📝 Predict New Loan Application")
-
-    input_data = {}
-
-    for col in X.columns:
-        value = st.number_input(f"Enter {col}", value=float(X[col].mean()))
-        input_data[col] = value
-
-    if st.button("Predict Loan Status"):
-        input_df = pd.DataFrame([input_data])
-        prediction = model.predict(input_df)
-
-        if prediction[0] == 1:
-            st.success("✅ Loan Approved")
-        else:
-            st.error("❌ Loan Not Approved")
-
-else:
-    st.info("Please upload a dataset to continue.")
+        st.error("❌ Loan Not Approved")
